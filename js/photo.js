@@ -4,7 +4,7 @@
 //  3) mã quá nhỏ/mờ: OCR dãy số in cạnh mã để có ứng viên, rồi giải mã lại chính
 //     mã vạch mờ (dựng mẫu + so khớp + checksum Code 128) để xác nhận/sửa kết quả OCR.
 import { decode, positionBox } from "./zxing.js";
-import { getOCR, recognizeLine } from "./ocr.js";
+import { getOCR, recognizeLine, isOCRReady } from "./ocr.js";
 import { extractProfile } from "./deblur.js";
 import { decodeBlur } from "./deblur-pool.js";
 import * as P from "./imgproc.js";
@@ -14,18 +14,49 @@ const LOCATE_DIM = 2000;   // kích thước dùng để dò vị trí mã
 const BAR_PX = 90;         // chiều cao vạch sau khi phóng to vùng cắt
 const TEXT_HEIGHTS = [34, 44, 56]; // các mức phóng chữ để OCR rồi bỏ phiếu
 
-export async function loadImage(file) {
+/** Ảnh HEIC/HEIF (iPhone): xét theo tên/kiểu file hoặc theo nội dung (hộp "ftyp"). */
+export function isHeicName(file) {
+  return /\.(heic|heif)$/i.test(file.name || "") || /^image\/hei[cf]/i.test(file.type || "");
+}
+async function sniffHeic(file) {
+  try {
+    const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const s = String.fromCharCode(...b);
+    return s.slice(4, 8) === "ftyp" && ["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"].includes(s.slice(8, 12));
+  } catch {
+    return false;
+  }
+}
+/** Giải mã HEIC bằng libheif (WebAssembly), chỉ tải thư viện khi thật sự cần. */
+async function decodeHeic(file) {
+  const { heicTo } = await import("../vendor/heic-to/heic-to.js");
+  return heicTo({ blob: file, type: "bitmap" });
+}
+
+export async function loadImage(file, onStatus = () => {}) {
   let bmp;
   try {
     bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
   } catch {
-    bmp = await new Promise((resolve, reject) => {
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Không đọc được ảnh (định dạng không hỗ trợ?)")); };
-      img.src = url;
-    });
+    try {
+      bmp = await new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Không đọc được ảnh (định dạng không hỗ trợ?)")); };
+        img.src = url;
+      });
+    } catch (e) {
+      // Chrome/Edge/Firefox chưa tự đọc được HEIC (ảnh iPhone gửi qua AirDrop/cáp): tự chuyển đổi
+      if (!isHeicName(file) && !(await sniffHeic(file))) throw e;
+      onStatus("Đang chuyển ảnh HEIC (lần đầu tải bộ giải mã ~3 MB)…");
+      try {
+        bmp = await decodeHeic(file);
+      } catch (e2) {
+        console.error(e2);
+        throw new Error("Không đọc được ảnh HEIC. Hãy chụp lại ở chế độ \u201cTương thích nhất\u201d (Cài đặt > Camera > Định dạng) hoặc gửi ảnh JPG");
+      }
+    }
   }
   const w0 = bmp.width, h0 = bmp.height;
   const s = Math.min(1, MAX_DIM / Math.max(w0, h0));
@@ -44,7 +75,10 @@ export async function loadImage(file) {
  * @returns {Promise<Array<{text,format,source,conf,box,thumb}>>}
  */
 export async function analyze(src, opt) {
-  const progress = opt.onProgress || (() => {});
+  // thanh tiến trình chỉ tiến, không lùi
+  let lastFrac = 0;
+  const report = opt.onProgress || (() => {});
+  const progress = (msg, frac) => { lastFrac = Math.max(lastFrac, frac); report(msg, lastFrac); };
   const W = src.width, H = src.height;
   const ctx = src.getContext("2d", { willReadFrequently: true });
   const items = [];
@@ -89,7 +123,7 @@ export async function analyze(src, opt) {
   let pool = null;
   const needPool = async () => {
     if (!pool && opt.ocr) {
-      progress("Đang tải bộ nhận dạng chữ số (lần đầu hơi lâu)…", 0.32);
+      progress(isOCRReady() ? "Đang đọc dãy số…" : "Đang tải bộ nhận dạng chữ số (lần đầu hơi lâu)…", 0.32);
       try {
         pool = await getOCR(opt.whitelist);
       } catch (e) {
@@ -116,7 +150,7 @@ export async function analyze(src, opt) {
       calibrate(recs, calib);
       L = modeLength([...sureTexts(), ...sample.filter((r) => r.text).map((r) => r.text)], 2);
     }
-    if (!L) L = opt.fixedLen || 0; // độ dài đặt trong cài đặt (từ = đến)
+    if (opt.fixedLen) L = opt.fixedLen; // độ dài đặt trong cài đặt (từ = đến) luôn được ưu tiên
     if (!L && hasProfiles) {
       // Không có OCR (tắt trong cài đặt hoặc mất mạng): thử các độ dài thường gặp trên vài mã mẫu
       progress("Đang dò độ dài mã…", 0.33);
@@ -152,7 +186,7 @@ export async function analyze(src, opt) {
   //    (thường là dòng chữ bị dò nhầm thành mã vạch).
   if (digitsOnly) {
     const sure = [...items, ...recs.filter((r) => r && r.verified)];
-    const L = modeLength(sure.map((i) => i.text), 3) || opt.fixedLen || 0;
+    const L = opt.fixedLen || modeLength(sure.map((i) => i.text), 3);
     const fits = sizeFilter(recs.filter((r) => r && r.verified));
     const hard = L ? pending().filter((r) => r.profile && fits(r.box) && !sure.some((v) => isNear(v.box, r.box))) : [];
     let done = 0;

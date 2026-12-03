@@ -43,6 +43,10 @@ async function createPool() {
   };
 }
 
+let ready = false;
+/** Đã tải xong OCR (lần dùng sau không phải chờ tải). */
+export const isOCRReady = () => ready;
+
 /** Khởi tạo (hoặc lấy lại) nhóm worker OCR với bộ ký tự cho phép. */
 export async function getOCR(whitelist) {
   if (!poolPromise) poolPromise = createPool();
@@ -65,6 +69,7 @@ export async function getOCR(whitelist) {
     );
     currentWhitelist = whitelist;
   }
+  ready = true;
   return pool;
 }
 

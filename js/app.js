@@ -1,6 +1,6 @@
 import { CameraScanner, listCameras } from "./camera.js";
 import { formatsFor, initZXing } from "./zxing.js";
-import { loadImage, analyze } from "./photo.js";
+import { loadImage, analyze, isHeicName } from "./photo.js";
 import { buildXlsx } from "./xlsx.js";
 
 const $ = (id) => document.getElementById(id);
@@ -17,6 +17,9 @@ const codeSet = new Set(items.map((i) => i.code));
 function readJSON(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
 }
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const lsDel = (k) => { try { localStorage.removeItem(k); } catch {} };
 function readItems() {
   const v = readJSON(LS_ITEMS, []);
   return Array.isArray(v) ? v.filter((i) => i && typeof i.code === "string") : [];
@@ -277,14 +280,18 @@ async function startCamera(deviceId) {
     try {
       ok = await scanner.start(deviceId);
     } catch (e) {
-      // camera đã chọn trước đây không còn (rút webcam, trình duyệt đổi mã thiết bị): dùng camera sau
-      if (deviceId && e && ["OverconstrainedError", "NotFoundError", "ConstraintNotSatisfiedError"].includes(e.name)) {
-        localStorage.removeItem(LS_CAM);
+      // camera đã chọn không mở được (rút webcam, camera hồng ngoại, đổi mã thiết bị…):
+      // quên lựa chọn đó và dùng camera sau mặc định
+      if (deviceId && !(e && e.name === "NotAllowedError")) {
+        lsDel(LS_CAM);
+        toast("Không mở được camera đã chọn, chuyển sang camera mặc định", true);
         ok = await scanner.start(undefined);
       } else throw e;
     }
     if (!ok) return; // đã bị huỷ (bấm Dừng, đổi camera, chuyển tab…)
     if (!cameraVisible()) { stopCamera(); return; }
+    // chỉ ghi nhớ camera người dùng chọn khi đã mở được
+    if (deviceId && deviceId === pickedCam) lsSet(LS_CAM, scanner.currentDeviceId() || deviceId);
     torchOn = false;
     $("viewerEmpty").hidden = true;
     $("camControls").hidden = false;
@@ -338,7 +345,7 @@ async function setupCamControls() {
     return o;
   }));
 }
-$("btnStart").onclick = () => startCamera(localStorage.getItem(LS_CAM) || undefined);
+$("btnStart").onclick = () => startCamera(lsGet(LS_CAM) || undefined);
 $("btnStop").onclick = stopCamera;
 $("btnTorch").onclick = async () => {
   if (!scanner.track) return;
@@ -350,8 +357,9 @@ $("btnTorch").onclick = async () => {
   } catch { toast("Không bật được đèn", true); }
 };
 $("zoom").oninput = (e) => { if (scanner.track) scanner.setZoom(+e.target.value).catch(() => {}); };
+let pickedCam = null;
 $("camSelect").onchange = (e) => {
-  localStorage.setItem(LS_CAM, e.target.value);
+  pickedCam = e.target.value;
   startCamera(e.target.value);
 };
 document.addEventListener("visibilitychange", () => {
@@ -377,15 +385,20 @@ dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
 dz.addEventListener("drop", (e) => {
   e.preventDefault();
   dz.classList.remove("drag");
-  const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"));
+  const files = [...e.dataTransfer.files].filter(isImageFile);
   if (files.length) handleFiles(files);
 });
 // dán ảnh bằng Ctrl+V
 document.addEventListener("paste", (e) => {
   if (!$("tab-photo").classList.contains("active")) return;
-  const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
+  const files = [...(e.clipboardData?.files || [])].filter(isImageFile);
   if (files.length) handleFiles(files);
 });
+
+// Trên Windows, file .HEIC thường có type rỗng nên xét thêm theo đuôi file
+function isImageFile(f) {
+  return f.type.startsWith("image/") || isHeicName(f);
+}
 
 let busy = false;
 async function handleFiles(files) {
@@ -401,7 +414,7 @@ async function handleFiles(files) {
       const prefix = files.length > 1 ? `Ảnh ${f + 1}/${files.length}: ` : "";
       setProgress(prefix + "Đang mở ảnh…", f / files.length);
       try {
-        const src = await loadImage(files[f]);
+        const src = await loadImage(files[f], (msg) => setProgress(prefix + msg, f / files.length));
         const opt = {
           formats: formatsFor(settings.formats),
           ocr: settings.ocr,

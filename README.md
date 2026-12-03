@@ -15,6 +15,7 @@ Mọi thứ chạy ngay trên trình duyệt, ảnh không được gửi đi đ
 
 ### 2. Quét từ ảnh (nhiều mã một lần)
 - Chụp cả khay tem rồi chọn ảnh (chọn được nhiều ảnh cùng lúc).
+- Nhận ảnh JPG, PNG và **HEIC của iPhone** (kể cả ảnh gửi qua AirDrop sang máy tính). Lần đầu mở ảnh HEIC trên Chrome/Edge sẽ tải thêm bộ giải mã khoảng 3 MB.
 - Trang sẽ đọc mã vạch. Khi mã quá nhỏ hoặc mờ, trang khôi phục mã Code128 từ hình ảnh và đối chiếu với dãy số in dưới mã.
 - Màn hình duyệt kết quả:
   - **Khung xanh**: đã chắc chắn.
@@ -32,6 +33,7 @@ Trên điện thoại, mở trang rồi chọn **Thêm vào màn hình chính** 
 ## Kỹ thuật
 - HTML/CSS/JS thuần, không cần build. Chạy thử trên máy: `npx serve .` (cần http/https để camera và module hoạt động).
 - Đọc mã: [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (đặt sẵn trong `vendor/`, giấy phép Apache-2.0).
+- Đọc ảnh HEIC: [heic-to](https://github.com/hoppergee/heic-to) (libheif, giấy phép LGPL-3.0, đặt trong `vendor/heic-to/`, chỉ tải khi cần).
 - Đọc chữ số: [tesseract.js](https://github.com/naptha/tesseract.js), tải từ CDN jsDelivr.
 - Khôi phục Code128 mờ: `js/deblur.js`, khớp mô hình vạch kết hợp Viterbi có ràng buộc checksum, chạy trong Web Worker.
 - Xuất Excel: `js/xlsx.js` tự tạo file .xlsx, mã được lưu dạng văn bản để giữ số 0 ở đầu.
