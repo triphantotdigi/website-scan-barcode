@@ -324,7 +324,7 @@ let torchOn = false;
 async function setupCamControls() {
   const caps = scanner.capabilities();
   $("btnTorch").hidden = !caps.torch;
-  $("btnTorch").textContent = "Đèn";
+  $("btnTorch").textContent = "🔦 Đèn";
   const zw = $("zoomWrap"), z = $("zoom");
   if (caps.zoom && caps.zoom.max > caps.zoom.min) {
     zw.hidden = false;
@@ -353,7 +353,7 @@ $("btnTorch").onclick = async () => {
   try {
     await scanner.setTorch(next);
     torchOn = next;
-    $("btnTorch").textContent = next ? "Tắt đèn" : "Đèn";
+    $("btnTorch").textContent = next ? "🔦 Tắt đèn" : "🔦 Đèn";
   } catch { toast("Không bật được đèn", true); }
 };
 $("zoom").oninput = (e) => { if (scanner.track) scanner.setZoom(+e.target.value).catch(() => {}); };
@@ -405,6 +405,7 @@ async function handleFiles(files) {
   if (busy) return toast("Đang xử lý ảnh trước, vui lòng chờ", true);
   busy = true;
   $("review").hidden = true;
+  document.body.classList.remove("reviewing");
   $("progress").hidden = false;
   const all = [];
   const failed = [];
@@ -472,6 +473,7 @@ function showReview(found, canvas) {
   previewSrc = canvas;
   focusIdx = -1;
   $("review").hidden = false;
+  document.body.classList.add("reviewing");
   const n = reviewItems.length;
   const nCheck = reviewItems.filter(needsCheck).length;
   $("reviewTitle").textContent = n ? `Tìm thấy ${n} mã` : "Không tìm thấy mã nào";
@@ -523,7 +525,7 @@ function renderReview() {
 }
 function updateAddBtn() {
   const n = reviewItems.filter((it) => it.include && it.text).length;
-  $("btnAddAll").textContent = `Thêm ${n} mã vào danh sách`;
+  $("btnAddAll").textContent = n ? `Thêm ${n} mã vào danh sách` : "Chưa chọn mã nào";
   $("btnAddAll").disabled = !n;
 }
 function setFocus(i, scroll) {
@@ -603,11 +605,13 @@ $("btnAddAll").onclick = () => {
   renderList(added);
   toast(`Đã thêm ${added} mã` + (dup ? ` (bỏ qua ${dup} mã trùng)` : ""));
   $("review").hidden = true;
+  document.body.classList.remove("reviewing");
   reviewItems = [];
   document.querySelector(".results").scrollIntoView({ behavior: "smooth" });
 };
 $("btnDiscard").onclick = () => {
   $("review").hidden = true;
+  document.body.classList.remove("reviewing");
   reviewItems = [];
 };
 

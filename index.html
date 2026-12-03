@@ -41,8 +41,8 @@
         </div>
       </div>
       <div class="cam-controls" id="camControls" hidden>
-        <button class="btn" id="btnStop">Dừng</button>
-        <button class="btn" id="btnTorch" hidden>Đèn</button>
+        <button class="btn" id="btnStop">■ Dừng</button>
+        <button class="btn" id="btnTorch" hidden>🔦 Đèn</button>
         <select id="camSelect" class="select" title="Chọn camera"></select>
         <label class="zoom" id="zoomWrap" hidden>Zoom <input type="range" id="zoom"></label>
       </div>
@@ -53,7 +53,7 @@
       <label class="dropzone" id="dropzone">
         <input type="file" id="fileInput" accept="image/*,.heic,.heif" multiple hidden>
         <strong>Chọn hoặc chụp ảnh</strong>
-        <span>Chụp thẳng, đủ sáng, rõ chữ số. Có thể chọn nhiều ảnh cùng lúc (JPG, PNG, HEIC của iPhone), hoặc kéo thả ảnh vào đây.</span>
+        <span>Chụp thẳng, đủ sáng, rõ chữ số. Chọn được nhiều ảnh cùng lúc (JPG, PNG, HEIC của iPhone)<span class="desk-only">, hoặc kéo thả / dán ảnh vào đây</span>.</span>
       </label>
       <div class="progress" id="progress" hidden>
         <div class="progress-bar"><i id="progressBar"></i></div>
@@ -61,18 +61,16 @@
       </div>
       <div id="review" hidden>
         <div class="review-head">
-          <div>
-            <b id="reviewTitle"></b>
-            <p class="hint" id="reviewHint"></p>
-          </div>
-          <div class="review-actions">
-            <button class="btn" id="btnDiscard">Bỏ qua</button>
-            <button class="btn primary" id="btnAddAll">Thêm vào danh sách</button>
-          </div>
+          <b id="reviewTitle"></b>
+          <p class="hint" id="reviewHint"></p>
         </div>
         <div class="preview-wrap"><canvas id="preview"></canvas></div>
         <label class="check-only" id="onlyCheckWrap" hidden><input type="checkbox" id="onlyCheck"> <span id="onlyCheckLabel"></span></label>
         <ol class="review-list" id="reviewList"></ol>
+        <div class="review-bar">
+          <button class="btn" id="btnDiscard">Bỏ qua</button>
+          <button class="btn primary" id="btnAddAll">Thêm vào danh sách</button>
+        </div>
       </div>
     </section>
 
