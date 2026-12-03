@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="description" content="Quét mã vạch bằng camera hoặc từ ảnh chụp nhiều mã, copy hoặc xuất Excel.">
+  <title>Quét Barcode</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Quét Barcode</h1>
+    <span class="count-pill"><b id="countTop">0</b> mã</span>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="camera" role="tab">Quét camera</button>
+    <button class="tab" data-tab="photo" role="tab">Quét từ ảnh</button>
+    <button class="tab" data-tab="settings" role="tab">Cài đặt</button>
+  </nav>
+
+  <main>
+    <!-- ============ CAMERA ============ -->
+    <section id="tab-camera" class="panel active">
+      <div class="viewer" id="viewer">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div class="guide"></div>
+        <div class="flash" id="flash"></div>
+        <div class="viewer-empty" id="viewerEmpty">
+          <button class="btn primary big" id="btnStart">Bật camera để quét</button>
+          <p class="hint">Đưa mã vào khung là tự nhận. Mã mới được thêm ngay, mã trùng sẽ được bỏ qua.</p>
+        </div>
+        <div class="last" id="lastBox" hidden>
+          <span class="last-label">Vừa quét</span>
+          <span class="last-code" id="lastCode"></span>
+        </div>
+      </div>
+      <div class="cam-controls" id="camControls" hidden>
+        <button class="btn" id="btnStop">Dừng</button>
+        <button class="btn" id="btnTorch" hidden>Đèn</button>
+        <select id="camSelect" class="select" title="Chọn camera"></select>
+        <label class="zoom" id="zoomWrap" hidden>Zoom <input type="range" id="zoom"></label>
+      </div>
+    </section>
+
+    <!-- ============ ẢNH ============ -->
+    <section id="tab-photo" class="panel">
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="fileInput" accept="image/*" multiple hidden>
+        <strong>Chọn hoặc chụp ảnh</strong>
+        <span>Chụp thẳng, đủ sáng, rõ chữ số. Có thể chọn nhiều ảnh cùng lúc, hoặc kéo thả ảnh vào đây.</span>
+      </label>
+      <div class="progress" id="progress" hidden>
+        <div class="progress-bar"><i id="progressBar"></i></div>
+        <span id="progressText"></span>
+      </div>
+      <div id="review" hidden>
+        <div class="review-head">
+          <div>
+            <b id="reviewTitle"></b>
+            <p class="hint" id="reviewHint"></p>
+          </div>
+          <div class="review-actions">
+            <button class="btn" id="btnDiscard">Bỏ qua</button>
+            <button class="btn primary" id="btnAddAll">Thêm vào danh sách</button>
+          </div>
+        </div>
+        <div class="preview-wrap"><canvas id="preview"></canvas></div>
+        <label class="check-only" id="onlyCheckWrap" hidden><input type="checkbox" id="onlyCheck"> <span id="onlyCheckLabel"></span></label>
+        <ol class="review-list" id="reviewList"></ol>
+      </div>
+    </section>
+
+    <!-- ============ CÀI ĐẶT ============ -->
+    <section id="tab-settings" class="panel">
+      <div class="settings">
+        <label>Loại mã cần quét
+          <select id="setFormats" class="select">
+            <option value="all">Tất cả (mã vạch + QR)</option>
+            <option value="linear">Chỉ mã vạch 1D</option>
+            <option value="matrix">Chỉ QR / DataMatrix</option>
+          </select>
+        </label>
+        <label>Chỉ nhận mã có độ dài (ký tự)
+          <span class="row">
+            <input type="number" id="setMinLen" min="1" placeholder="từ" class="input">
+            <input type="number" id="setMaxLen" min="1" placeholder="đến" class="input">
+          </span>
+          <small>Để trống = mọi độ dài. Ví dụ tem 9 số: nhập 9 và 9 để bỏ qua các mã khác trên hộp.</small>
+        </label>
+        <label class="check"><input type="checkbox" id="setBeep"> Phát tiếng bíp khi quét được</label>
+        <label class="check"><input type="checkbox" id="setVibrate"> Rung khi quét được (Android)</label>
+        <label class="check"><input type="checkbox" id="setDup"> Cho phép thêm mã trùng</label>
+        <label class="check"><input type="checkbox" id="setOcr"> Đọc dãy số in dưới mã khi mã vạch quá nhỏ/mờ (quét từ ảnh)</label>
+        <label>Ký tự OCR
+          <select id="setOcrChars" class="select">
+            <option value="digits">Chỉ chữ số 0-9 (chính xác hơn)</option>
+            <option value="alnum">Chữ số + chữ in hoa</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <!-- ============ DANH SÁCH ============ -->
+    <section class="results">
+      <div class="results-head">
+        <h2>Danh sách mã <span class="muted">(<span id="count">0</span>)</span></h2>
+        <button class="btn danger ghost" id="btnClear">Xoá hết</button>
+      </div>
+      <form class="manual" id="manualForm" autocomplete="off">
+        <input class="input" id="manualInput" placeholder="Nhập tay / máy quét cầm tay" enterkeyhint="done">
+        <button class="btn" type="submit">Thêm</button>
+      </form>
+      <ol class="list" id="list"></ol>
+      <p class="empty" id="emptyMsg">Chưa có mã nào.</p>
+    </section>
+  </main>
+
+  <footer class="actionbar">
+    <span class="ab-count"><b id="countBar">0</b> mã</span>
+    <button class="btn" id="btnCopy">Copy tất cả</button>
+    <button class="btn primary" id="btnExcel">Xuất Excel</button>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
